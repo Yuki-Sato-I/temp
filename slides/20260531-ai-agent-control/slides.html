@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AIエージェントの自作による効率化への挑戦</title>
+
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reveal.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/plugin/highlight/monokai.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+
+  <style>
+    /* ========================================
+       みのるん風スタイル — 青基調・ポップ・大きい白文字
+       （いらすとや風イラストは現状 絵文字／hero画像で仮置き）
+    ======================================== */
+    :root {
+      --bg1:    #2C8FB3;
+      --bg2:    #1C6585;
+      --band:   rgba(44,143,179,0.13);
+      --fg:     #1A2C3A;
+      --accent: #1878A8;
+      --muted:  #6B8F9E;
+      --danger: #D93025;
+      --safe:   #1B9E6E;
+      --sky:    #2A8FBF;
+      --card:   rgba(44,143,179,0.08);
+      --code-bg:#0E2A3A;
+    }
+
+    .reveal-viewport {
+      background: #F0F6FA;
+    }
+
+    .reveal {
+      font-family: 'Noto Sans JP', 'Hiragino Kaku Gothic ProN', sans-serif;
+      font-size: 26px;
+      color: var(--fg);
+      font-weight: 700;
+    }
+
+    .reveal .slides section {
+      text-align: center;
+      padding: 56px 70px;
+      width: 1280px;
+      height: 720px;
+      box-sizing: border-box;
+      display: flex !important;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .reveal h1, .reveal h2, .reveal h3 {
+      color: var(--fg);
+      text-transform: none;
+      letter-spacing: -0.01em;
+      margin: 0 0 0.3em;
+    }
+    .reveal p { margin: 0; }
+    .reveal ul, .reveal ol { display: block; margin: 0; padding: 0; }
+
+    .accent { color: var(--accent); }
+    .muted  { color: var(--muted); }
+    .danger { color: var(--danger); }
+    .safe   { color: var(--safe); }
+    .sky    { color: var(--sky); }
+
+    .band {
+      background: var(--band);
+      padding: 0.5em 1.1em;
+      border-radius: 12px;
+      line-height: 1.35;
+      display: inline-block;
+    }
+
+    .label {
+      position: absolute;
+      top: 36px;
+      left: 60px;
+      display: inline-block;
+      background: var(--accent);
+      color: #FFFFFF;
+      font-size: 0.45em;
+      font-weight: 900;
+      padding: 0.35em 1em;
+      border-radius: 999px;
+      letter-spacing: 0.05em;
+    }
+
+    .emoji   { font-size: 2.6em; line-height: 1; margin-bottom: 0.25em; }
+    .emoji-s { font-size: 1.4em; }
+
+    .t-mega   { font-size: 3.4em; font-weight: 900; line-height: 1.1; }
+    .t-huge   { font-size: 2.4em; font-weight: 900; line-height: 1.15; }
+    .t-xlarge { font-size: 1.7em; font-weight: 900; line-height: 1.25; }
+    .t-large  { font-size: 1.2em; font-weight: 700; line-height: 1.35; }
+    .t-base   { font-size: 1em; }
+    .t-small  { font-size: 0.62em; color: var(--muted); font-weight: 400; }
+
+    .strike { text-decoration: line-through; color: var(--danger); opacity: 0.85; }
+
+    /* フロー */
+    .flow {
+      display: flex; align-items: center; justify-content: center;
+      gap: 16px; margin-top: 0.8em; flex-wrap: wrap;
+    }
+    .flow-box {
+      padding: 0.5em 1em; border-radius: 12px;
+      font-size: 0.8em; font-weight: 900;
+      background: var(--card); color: var(--fg);
+    }
+    .flow-box.hi { background: var(--accent); color: #FFFFFF; }
+    .flow-arrow { font-size: 1.3em; color: var(--fg); }
+
+    /* リスト（罠・対策・比較共通カード行） */
+    .list { list-style: none; padding: 0; margin: 0.4em 0 0; width: 100%; max-width: 980px; }
+    .list li {
+      display: flex; align-items: center; gap: 0.6em;
+      background: var(--card); border-radius: 14px;
+      padding: 0.55em 0.9em; margin-bottom: 0.5em;
+      font-size: 0.95em; font-weight: 900; text-align: left;
+    }
+    .list .num {
+      flex: 0 0 auto; width: 1.5em; height: 1.5em; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.9em; font-weight: 900;
+    }
+    .list.trap .num   { background: var(--danger); color: #fff; }
+    .list.action .num { background: var(--safe);   color: #fff; }
+    .list .sub { font-size: 0.62em; color: var(--muted); font-weight: 400; margin-left: 0.2em; }
+    .list .badge {
+      margin-left: auto; flex: 0 0 auto;
+      font-size: 0.55em; font-weight: 900;
+      padding: 0.3em 0.8em; border-radius: 999px;
+      background: var(--accent); color: var(--bg2); white-space: nowrap;
+    }
+
+    /* 3カラム / 2カラム */
+    .cols { display: flex; gap: 26px; margin-top: 0.6em; width: 100%; max-width: 1020px; justify-content: center; }
+    .col {
+      flex: 1; display: flex; flex-direction: column; align-items: center;
+      padding: 1em 0.6em; background: var(--card); border-radius: 18px;
+    }
+    .col .val { font-size: 2.1em; font-weight: 900; margin-bottom: 0.15em; }
+    .col .desc { font-size: 0.6em; color: var(--muted); font-weight: 400; }
+    .col h3 { font-size: 0.95em; margin-bottom: 0.4em; }
+    .col .pt { font-size: 0.62em; color: var(--muted); font-weight: 400; text-align: left; line-height: 1.7; }
+
+    /* ハイライト */
+    .callout {
+      background: var(--card); border-radius: 16px;
+      padding: 0.7em 1.1em; margin-top: 1em;
+      font-size: 0.85em; font-weight: 900; max-width: 1020px;
+    }
+
+    /* 次単語予測の図解 */
+    .predict { width: 100%; max-width: 780px; margin: 0.6em auto 0; }
+    .prow { display: flex; align-items: center; gap: 0.7em; margin-bottom: 0.45em; font-size: 0.8em; }
+    .ptoken { flex: 0 0 4em; text-align: right; font-weight: 900; }
+    .pbar-wrap { flex: 1; background: rgba(255,255,255,0.12); border-radius: 8px; height: 1.1em; overflow: hidden; }
+    .pbar { background: var(--accent); height: 100%; border-radius: 8px; }
+    .pval { flex: 0 0 2.6em; color: var(--muted); font-weight: 400; font-size: 0.85em; }
+
+    /* コード */
+    .reveal pre {
+      width: 100%; max-width: 1000px; margin: 0.5em auto 0;
+      border-radius: 14px; background: var(--code-bg);
+      border: none; box-shadow: 0 8px 30px rgba(0,0,0,0.25);
+    }
+    .reveal pre code {
+      font-family: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+      font-size: 0.6em; line-height: 1.8; padding: 1.2em 1.4em;
+      max-height: none; border-radius: 14px;
+    }
+
+    /* ログ風ボックス */
+    .logbox {
+      width: 100%; max-width: 920px; margin: 0.4em auto 0;
+      background: var(--code-bg); border-radius: 14px;
+      padding: 1em 1.3em; text-align: left;
+      font-family: 'JetBrains Mono', monospace; font-size: 0.62em; line-height: 1.9;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.25);
+      color: rgba(255,255,255,0.88);
+    }
+    .logbox .muted { color: rgba(255,255,255,0.42); }
+
+    /* タイトル */
+    .slide-title h1 { font-size: 1.9em; font-weight: 900; line-height: 1.35; margin: 0; }
+    .slide-title .subtitle { font-size: 0.8em; color: var(--muted); font-weight: 700; margin-top: 0.6em; }
+    .slide-title .meta { margin-top: 1.6em; font-size: 0.55em; color: var(--muted); font-weight: 400; }
+    .src { font-size: 0.5em; color: var(--muted); font-weight: 400; margin-top: 1em; }
+
+    /* ページ番号 */
+    .reveal .slide-number {
+      background: var(--accent);
+      color: #FFFFFF;
+      font-family: 'Noto Sans JP', sans-serif;
+      font-size: 13px;
+      font-weight: 900;
+      padding: 4px 14px;
+      border-radius: 999px;
+      bottom: 28px;
+      right: 48px;
+    }
+    /* タイトルスライドのページ番号は白抜き */
+    .slide-title ~ .slide-number,
+    .reveal[data-background-hash] .slide-number { opacity: 0.7; }
+
+    /* タイトルスライドは青背景のまま → テキストを白に上書き */
+    .slide-title,
+    .slide-title h1,
+    .slide-title p { color: #FFFFFF !important; }
+    .slide-title .accent  { color: #FFD43B !important; }
+    .slide-title .subtitle { color: rgba(205,229,239,0.85) !important; }
+    .slide-title .meta     { color: rgba(205,229,239,0.65) !important; }
+  </style>
+</head>
+<body>
+<div class="reveal">
+<div class="slides">
+
+<!-- 01 タイトル -->
+<section class="slide-title" data-background-gradient="linear-gradient(135deg, #2C8FB3 0%, #1C6585 100%)">
+  <img src="images/hero.png" alt="AIエージェント" style="width:260px; height:auto; border-radius:18px; margin-bottom:0.5em; box-shadow:0 10px 30px rgba(0,0,0,0.3);">
+  <h1>
+    AIエージェントの自作による<br>
+    <span class="accent">効率化</span> への挑戦
+  </h1>
+  <p class="subtitle">― コンテキスト汚染とトークン爆発を防ぐ ―</p>
+  <div class="meta">2026-05-31 / Yuki Sato</div>
+</section>
+
+<!-- 02 免責事項 -->
+<section>
+  <div class="emoji">🍌</div>
+  <p class="t-xlarge band">免責事項</p>
+  <p class="t-large" style="margin-top:0.6em; max-width:900px;">
+    「挑戦」とか大ごとに書いてますが、<br>
+    正直、そこまで大きな成果は出ていません。
+  </p>
+  <p class="t-large accent" style="margin-top:0.4em;">温かい目で聞いてください 🙏</p>
+</section>
+
+<!-- 03 AIエージェントとは -->
+<section>
+  <div class="label">AIエージェントとは</div>
+  <div class="band" style="max-width:1020px; text-align:left; padding:1em 1.4em;">
+    <p style="font-size:1.1em; font-weight:900; line-height:1.7; margin:0;">
+      「人工知能 (AI) エージェントは、<span class="accent">環境と対話し、データを収集し</span>、そのデータを使用して自己決定タスクを実行して、<span class="accent">自主的な目標を達成する</span>ためのソフトウェアプログラム」
+    </p>
+  </div>
+  <p class="src" style="margin-top:0.8em;">出典: Amazon Web Services「AIエージェントとは？」&nbsp;
+    <a href="https://aws.amazon.com/jp/what-is/ai-agents/" style="color:var(--accent);">aws.amazon.com/jp/what-is/ai-agents/</a>
+  </p>
+</section>
+
+<!-- 04 みんな使ってる -->
+<section>
+  <div class="label">身近すぎる存在</div>
+  <p class="t-large muted" style="margin-bottom:0.5em;">めっちゃ身近な</p>
+  <div class="flow" style="margin-bottom:0.8em;">
+    <div class="flow-box">Claude Code</div>
+    <div class="flow-box">Manus</div>
+    <div class="flow-box">Codex …</div>
+  </div>
+  <div class="band" style="margin-top:0.2em; line-height:1.6; font-weight:900;">
+    <p style="font-size:1.8em; margin:0;">claude code さん毎日お世話になってます 🙏</p>
+    <p style="font-size:1.5em; margin:0.2em 0 0;"><span class="accent">なんかすごいやつ</span>が動いてんでしょ、<span class="muted" style="font-size:0.75em;">知らんけど</span></p>
+  </div>
+</section>
+
+<!-- 05 ログ覗いてみた -->
+<section>
+  <div class="label">ちょっと覗いてみた</div>
+  <p class="t-large" style="margin-bottom:0.5em;">claude codeのログを見てみると……</p>
+  <div class="logbox" style="max-width:960px; font-size:0.45em; line-height:1.5;">
+    <span class="muted">user&gt;</span> 最近追加された機能を調べて、どんな変更が入ったか教えて<br>
+    <br>
+    <span style="background:rgba(42,143,191,0.25); padding:0 0.5em; border-radius:4px;"><span class="sky">type: "assistant"</span></span> <span class="muted">req_011CbaooDmheeJwcCcD7Xgw7</span><br>
+    &nbsp;&nbsp;<span class="muted">thinking: "The user wants to know about recently added features. Let me check the git log to see recent changes."</span><br>
+    &nbsp;&nbsp;text: 最近のコミット履歴を確認します。<br>
+    &nbsp;&nbsp;<span class="safe">tool_use</span>: Bash(<span class="accent">"git log --oneline -20"</span>) <span class="muted">※ LLM → agent への指示</span><br>
+    &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="muted">↓ agent が Bash を実行</span><br>
+    <span style="background:rgba(255,211,59,0.2); padding:0 0.5em; border-radius:4px;"><span style="color:#FFD43B">type: "user"</span></span> &nbsp;<span class="safe">tool_result</span> <span class="muted">※ agent → LLM へ結果を返す</span><br>
+    &nbsp;&nbsp;<span class="muted">e408ae8 feat: 管理画面にプラン閲覧・更新機能を追加 (#122)</span><br>
+    &nbsp;&nbsp;<span class="muted">7b16f20 Merge pull request #120 from LibraryOfCoffee/feature/admin_sitagaki</span><br>
+    &nbsp;&nbsp;<span class="muted">5dbbec3 fix: publishStatusをバックエンド・フロントエンドで必須化　…（計20件）</span><br>
+    <span style="background:rgba(42,143,191,0.25); padding:0 0.5em; border-radius:4px;"><span class="sky">type: "assistant"</span></span> <span class="muted">req_011CbaooUTzqLPP1V2s5u5rd</span><br>
+    &nbsp;&nbsp;<span class="safe">tool_use</span>: Bash(<span class="accent">"git log --oneline -40 | tail -20"</span>)<br>
+    &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="muted">↓ agent が Bash を実行</span><br>
+    <span style="background:rgba(255,211,59,0.2); padding:0 0.5em; border-radius:4px;"><span style="color:#FFD43B">type: "user"</span></span> &nbsp;<span class="safe">tool_result</span> <span class="muted">※ agent → LLM へ結果を返す</span><br>
+    &nbsp;&nbsp;<span class="muted">55cb2a3 feat: start-cs-frontendスキルを追加　…（計20件）</span><br>
+    <span style="background:rgba(42,143,191,0.25); padding:0 0.5em; border-radius:4px;"><span class="sky">type: "assistant"</span></span> <span class="muted">req_011CbaoohpApXhYQ1nM6Przs</span><br>
+    &nbsp;&nbsp;<span class="safe">tool_use</span>: Bash(<span class="accent">"git log --oneline -60 | tail -20"</span>)<br>
+    &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="muted">↓ agent が Bash を実行</span><br>
+    <span style="background:rgba(255,211,59,0.2); padding:0 0.5em; border-radius:4px;"><span style="color:#FFD43B">type: "user"</span></span> &nbsp;<span class="safe">tool_result</span> <span class="muted">※ agent → LLM へ結果を返す</span><br>
+    &nbsp;&nbsp;<span class="muted">509ea22 fix: エラーレスポンスに詳細メッセージを追加　…（計20件）</span><br>
+    <span style="background:rgba(42,143,191,0.25); padding:0 0.5em; border-radius:4px;"><span class="sky">type: "assistant"</span></span> <span class="muted">req_011CbaoouW8mXkAvLPFtfxDZ</span><br>
+    &nbsp;&nbsp;<span class="muted">thinking: "Let me look at the most recent PR merges and feature commits to give a good summary of recent changes."</span><br>
+    &nbsp;&nbsp;text: 主要な機能追加のコミットの詳細を確認します。<br>
+    &nbsp;&nbsp;<span class="safe">tool_use</span>: Bash(<span class="accent">"git show e408ae8 --stat"</span>) &nbsp;<span class="safe">tool_use</span>: Bash(<span class="accent">"git show 27c458d --stat"</span>) &nbsp;<span class="safe">tool_use</span>: Bash(<span class="accent">"git show 0d466e7 --stat"</span>)<br>
+    &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="muted">↓ agent が Bash を実行 ×3</span><br>
+    <span style="background:rgba(255,211,59,0.2); padding:0 0.5em; border-radius:4px;"><span style="color:#FFD43B">type: "user"</span></span> &nbsp;<span class="safe">tool_result ×3</span> <span class="muted">※ agent → LLM へ結果を返す</span><br>
+    &nbsp;&nbsp;<span class="muted">67 files, 3204 ins &nbsp;/&nbsp; 77 files, 709 ins &nbsp;/&nbsp; 103 files, 5614 ins</span><br>
+    <span style="background:rgba(42,143,191,0.25); padding:0 0.5em; border-radius:4px;"><span class="sky">type: "assistant"</span></span> <span class="muted">req_011CbaopLEvNVmYy8ekqC9H6 &nbsp;stop_reason: "end_turn"</span><br>
+    &nbsp;&nbsp;<span class="muted">thinking: "Now I have a good picture of the recent changes. Let me also check a few more recent commits to understand the full picture."</span><br>
+    &nbsp;&nbsp;text: "最近の主要な機能変更をまとめると……"
+  </div>
+  <p class="t-small" style="margin-top:0.6em; color:var(--muted);">※ 取得コマンド: <code style="font-family:monospace; font-size:0.95em;">claude -p "..." --output-format stream-json --verbose</code></p>
+</section>
+
+<!-- 05b 実際のログはこんな感じ -->
+<section>
+  <div class="label">実際のログはこんな感じ</div>
+  <img src="images/log-actual.png" alt="実際のログ" style="max-width:100%; max-height:580px; border-radius:14px; box-shadow:0 8px 30px rgba(0,0,0,0.25);">
+</section>
+
+<!-- 05b2 ストーリー -->
+<section>
+  <div class="emoji" style="font-size:6em;">🤔</div>
+</section>
+
+<!-- 05c なぜAIエージェントがあるのか -->
+<section>
+  <div class="label">なぜAIエージェントがあるのか</div>
+  <p class="t-huge band" style="margin-bottom:0.6em;">LLMだけでは<span class="accent">動かない</span></p>
+  <p class="t-large" style="max-width:900px;">
+    LLMは「推論して指示する」だけ。<br>
+    <span class="accent">実際に実行する仕組み</span>が別途必要。
+  </p>
+</section>
+
+<!-- 05d LLMにできないこと -->
+<section>
+  <div class="label">LLMにできないこと</div>
+  <p class="t-xlarge" style="margin-bottom:0.6em;">LLMが出力できるのは <span class="accent">「テキスト」だけ</span></p>
+  <div class="cols">
+    <div class="col">
+      <h3>✅ できる</h3>
+      <div class="pt" style="font-size:0.8em; line-height:2;">
+        推論・判断<br>
+        指示を生成<br>
+        文章を書く
+      </div>
+    </div>
+    <div class="col">
+      <h3 style="color:var(--danger);">❌ できない</h3>
+      <div class="pt" style="font-size:0.8em; line-height:2;">
+        ファイルの読み書き<br>
+        コードの実行<br>
+        最新情報の取得
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 06 次単語予測の図解 -->
+<section>
+  <div class="label">LLMがやっていること</div>
+  <p class="t-large" style="margin-bottom:0.2em;">「吾輩は猫で <span class="accent">＿＿</span> 」 の次の1語を、確率で選ぶだけ</p>
+  <div class="predict" style="max-width:620px; margin:0.2em auto 0;">
+    <div class="prow" style="font-size:0.7em;"><div class="ptoken">ある</div><div class="pbar-wrap"><div class="pbar" style="width:92%;"></div></div><div class="pval">0.92</div></div>
+    <div class="prow" style="font-size:0.7em;"><div class="ptoken">いる</div><div class="pbar-wrap"><div class="pbar" style="width:5%;"></div></div><div class="pval">0.05</div></div>
+    <div class="prow" style="font-size:0.7em;"><div class="ptoken">した</div><div class="pbar-wrap"><div class="pbar" style="width:2%;"></div></div><div class="pval">0.02</div></div>
+    <div class="prow" style="font-size:0.7em;"><div class="ptoken">バナナ</div><div class="pbar-wrap"><div class="pbar" style="width:1%;"></div></div><div class="pval">0.01</div></div>
+  </div>
+  <div class="callout" style="margin-top:0.6em; text-align:left; max-width:1020px;">
+    <p style="font-size:0.72em; font-weight:900; margin:0 0 0.4em;">確率で選ぶ = <span class="accent">もっともらしい嘘もつく</span>（ハルシネーション）</p>
+    <p style="font-size:0.62em; font-weight:400; color:var(--fg); line-height:1.8; margin:0;">
+      ・知らないことを聞かれると → <span class="accent">それっぽい答えを作り上げる</span><br>
+      ・学習データに無い最新情報を聞かれると → <span class="accent">古い知識でそれらしく補完する</span><br>
+      ・曖昧な質問だと → <span class="accent">確率的にそれらしい言い回しが優先される</span>
+    </p>
+    <p style="font-size:0.58em; font-weight:400; color:var(--muted); margin:0.5em 0 0;">
+      エージェントでツール検証を強制すればある程度は改善できる。
+    </p>
+  </div>
+  <p style="font-size:0.42em; font-weight:400; color:var(--muted); margin-top:0.8em;">※ ファインチューニングで「不確かなときはツールを使う」という傾向が身についているらしい</p>
+</section>
+
+<!-- 09b ストーリー チェックポイント -->
+<section>
+  <div class="emoji" style="font-size:6em;">🤔</div>
+</section>
+
+<!-- 08 実際何やってる → while loop -->
+<section>
+  <div class="label">実際、何をやっているの？</div>
+  <p class="t-large" style="margin-bottom:0.3em;">さっきのログ、もう一度見ると……</p>
+  <div class="logbox" style="max-width:960px; font-size:0.48em; line-height:1.55;">
+    <span class="muted">user&gt;</span> 最近追加された機能を調べて、どんな変更が入ったか教えて<br>
+    <br>
+    <span style="background:rgba(42,143,191,0.25); padding:0 0.4em; border-radius:4px;"><span class="sky">type: "assistant"</span></span> <span class="muted">req_011CbaooDmh...</span><br>
+    &nbsp;&nbsp;<span class="safe">tool_use</span>: Bash(<span class="accent">"git log --oneline -20"</span>) <span class="muted">← LLMが指示</span><br>
+    <span style="background:rgba(255,211,59,0.2); padding:0 0.4em; border-radius:4px;"><span style="color:#FFD43B">type: "user"</span></span>&nbsp; <span class="safe">tool_result</span> <span class="muted">← agentが実行して返す</span><br>
+    &nbsp;&nbsp;<span class="muted">e408ae8 feat: 管理画面にプラン閲覧・更新機能を追加 …</span><br>
+    <br>
+    <span class="muted">&nbsp;&nbsp;&nbsp;&nbsp;… （同じやり取りを さらに4回繰り返す）…</span><br>
+    <br>
+    <span style="background:rgba(42,143,191,0.25); padding:0 0.4em; border-radius:4px;"><span class="sky">type: "assistant"</span></span> <span class="muted">req_011CbaopLEvN... &nbsp;stop_reason: "end_turn"</span><br>
+    &nbsp;&nbsp;text: <span class="muted">"最近の主要な機能変更をまとめると……"</span>
+  </div>
+  <div class="flow" style="margin-top:0.6em;">
+    <div class="flow-box hi">⚙️ エージェント<br><span style="font-size:0.65em; font-weight:400;">ツールを実行して結果を渡す</span></div>
+    <div class="flow-arrow" style="font-size:1.8em;">⇄</div>
+    <div class="flow-box hi">🧠 LLM<br><span style="font-size:0.65em; font-weight:400;">次の指示を出す</span></div>
+  </div>
+  <p class="t-huge accent" style="margin-top:0.5em;">この会話の <span style="color:var(--fg);">loop</span> じゃん</p>
+</section>
+
+<!-- 09 簡単に作ってみよう（気づき） -->
+<section>
+  <div class="label">作ってみよう</div>
+  <div class="callout" style="max-width:960px;">
+    <p style="font-size:0.9em; font-weight:900; margin:0;">
+      範囲を狭めれば、<span class="accent">トークン節約・コンテキスト汚染</span><br>
+      も<span class="accent">いい感じにできるんじゃね？</span>
+    </p>
+  </div>
+  <img src="images/ans-625822515.png" style="max-height:40%; margin-top:0.5em;">
+</section>
+
+<!-- 10 実際に作ったのはこちら -->
+<section>
+  <div class="label">実際に作ったのはこちら</div>
+  <pre><code class="python">while True:                      # ← これがエージェントの"正体"
+    res = llm(messages, tools)            # ① LLMに聞く
+    if res.stop_reason != "tool_use":
+        return res.text                   # ② 道具いらない → 答え
+    out = search_logs(**res.input, limit=20)  # ③ 実行も件数もコードが握る ★
+    messages.append(out)                  # ④ 結果を戻して ① へ
+</code></pre>
+  <p class="t-small" style="margin-top:0.9em;">
+    エラーログ検索エージェント。接続先も件数（<span class="accent">limit</span>）も <span style="color:#fff;">コードが握る</span>＝LLMはキーワードを渡すだけ。
+  </p>
+</section>
+
+<!-- 11 Claude Code agents vs 自作（比較条件） -->
+<section>
+  <div class="label">Claude Code agents vs 自作</div>
+  <p class="t-large" style="margin-bottom:0.3em;">同じタスクで比べてみる</p>
+  <div class="cols">
+    <div class="col">
+      <h3>🤖 Claude Code agents</h3>
+      <div class="pt">・設定（tools）で使う<br>・ツールのON/OFFは可<br>・中身の制御はできない</div>
+    </div>
+    <div class="col">
+      <h3>🛠️ 自作エージェント</h3>
+      <div class="pt">・while loop を自分で書く<br>・接続先 / LIMIT を固定<br>・中身まで握れる</div>
+    </div>
+  </div>
+  <p class="t-small" style="margin-top:0.8em;">測る指標: 入力トークン量 / API呼び出し回数 / 回答品質 / 制御のしやすさ</p>
+</section>
+
+<!-- 12 結果どうなったか -->
+<section>
+  <div class="label">結果どうなったか</div>
+  <p class="t-large" style="margin-bottom:0.3em;">同じ回答品質でも……</p>
+  <div class="cols">
+    <!-- TODO: demo/agent.py ＋ Claude Code agents を実測して数値を差し替え -->
+    <div class="col"><div class="val sky">▲??%</div><div class="desc">入力トークン（要実測）</div></div>
+    <div class="col"><div class="val sky">??回</div><div class="desc">API呼び出し回数（要実測）</div></div>
+    <div class="col"><div class="val safe">同等</div><div class="desc">回答品質（要確認）</div></div>
+  </div>
+  <p class="t-small" style="margin-top:0.9em;">※ 実測待ち。免責の通り、まだ大きな差は確認できていないかも。正直に出す。</p>
+</section>
+
+<!-- 13 効果まとめ -->
+<section>
+  <div class="label">効果まとめ</div>
+  <p class="t-large" style="margin-bottom:0.3em;">「どこに・どれだけ・何を」を握ると</p>
+  <div class="cols">
+    <div class="col"><div class="val safe">安全</div><div class="desc">暴走しない</div></div>
+    <div class="col"><div class="val accent">正確</div><div class="desc">汚染しない</div></div>
+    <div class="col"><div class="val sky">安い</div><div class="desc">トークン減</div></div>
+  </div>
+  <div class="callout">
+    「正確」と「安い」が <span class="accent">同じ対策で同時に</span> 手に入る
+    <span class="t-small" style="display:block; margin-top:0.3em;">件数を絞る ＝ 精度を守る。件数を絞る ＝ コストを下げる。</span>
+  </div>
+</section>
+
+<!-- 14 オチ -->
+<section>
+  <div class="emoji">🐴</div>
+  <p class="t-large muted" style="margin-bottom:0.3em;">賢く動かす、より ──</p>
+  <p class="t-huge band">手綱を <span class="accent">握れる</span> のが自作の価値</p>
+  <p class="t-small" style="margin-top:1.2em;">正体はループ。だから中身を書ける。だから制御できる。</p>
+</section>
+
+</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reveal.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/plugin/highlight/highlight.js"></script>
+<script>
+  Reveal.initialize({
+    hash: true, transition: 'fade', transitionSpeed: 'fast',
+    progress: false, controls: false, center: false, slideNumber: 'c/t',
+    width: 1280, height: 720, margin: 0, minScale: 0.2, maxScale: 2.0,
+    plugins: [RevealHighlight],
+    highlight: { highlightOnLoad: true },
+  });
+</script>
+</body>
+</html>

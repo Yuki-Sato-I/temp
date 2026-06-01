@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AIエージェントを自作する本当の理由は"制御"だった</title>
+
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reveal.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/theme/black.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/plugin/highlight/monokai.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+
+  <style>
+    /* ========================================
+       前田鎌利スタイル — カスタムテーマ
+       変数だけ変えれば別テーマに転用できる
+    ======================================== */
+    :root {
+      --bg:     #0D0D0D;
+      --fg:     #FFFFFF;
+      --accent: #FF6600;
+      --muted:  #777777;
+      --danger: #E63946;
+      --safe:   #2DC653;
+      --blue:   #60A5FA;
+      --surface:#1A1A1A;
+    }
+
+    /* --- ベース --- */
+    .reveal-viewport { background: var(--bg); }
+
+    .reveal {
+      font-family: 'Noto Sans JP', 'Hiragino Kaku Gothic ProN', sans-serif;
+      font-size: 32px;
+      color: var(--fg);
+    }
+
+    /* reveal.js が section に position:absolute / top / left をJSで付ける。
+       それを壊さず、内部だけ flex で縦中央揃えにする。             */
+    .reveal .slides section {
+      text-align: left;
+      padding: 56px 80px;
+      width: 1280px;
+      height: 720px;
+      box-sizing: border-box;
+      /* reveal.js が JS で display:block を inline style にセットするため !important が必要 */
+      display: flex !important;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    /* --- 見出し（black.css デフォルトを上書き） --- */
+    .reveal h1, .reveal h2, .reveal h3 {
+      color: var(--fg);
+      text-transform: none;
+      letter-spacing: -0.02em;
+      margin: 0 0 0.3em;
+    }
+
+    /* --- 段落・リスト --- */
+    .reveal p { margin: 0; }
+    .reveal ul, .reveal ol { display: block; margin: 0; padding: 0; }
+
+    /* ========================================
+       ユーティリティ
+    ======================================== */
+    .accent  { color: var(--accent); }
+    .muted   { color: var(--muted); }
+    .danger  { color: var(--danger); }
+    .safe    { color: var(--safe); }
+    .blue    { color: var(--blue); }
+
+    /* フォントサイズ */
+    .t-mega   { font-size: 6em;   font-weight: 900; line-height: 1; }
+    .t-huge   { font-size: 4em;   font-weight: 900; line-height: 1.05; }
+    .t-xlarge { font-size: 2.8em; font-weight: 900; line-height: 1.1; }
+    .t-large  { font-size: 1.8em; font-weight: 700; line-height: 1.2; }
+    .t-base   { font-size: 1em;   font-weight: 400; }
+    .t-small  { font-size: 0.7em; color: var(--muted); }
+
+    /* レイアウト */
+    .center-all {
+      text-align: center !important;
+      align-items: center !important;
+    }
+
+    /* ========================================
+       部品
+    ======================================== */
+
+    /* オレンジ上ライン（タイトル・エンディング） */
+    .top-bar {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 6px;
+      background: var(--accent);
+    }
+
+    /* セクションラベル */
+    .section-label {
+      font-size: 0.58em;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      margin-bottom: 0.6em;
+    }
+
+    /* 強調ボックス */
+    .highlight-box {
+      background: var(--surface);
+      border-left: 5px solid var(--accent);
+      padding: 0.55em 1em;
+      margin-top: 1em;
+      border-radius: 0 8px 8px 0;
+      font-weight: 700;
+      font-size: 0.85em;
+      line-height: 1.5;
+    }
+
+    /* 取り消し線（"実行してない"スライド用） */
+    .strike {
+      text-decoration: line-through;
+      color: var(--danger);
+      opacity: 0.7;
+    }
+
+    /* ===== フローダイアグラム ===== */
+    .flow {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-top: 1.2em;
+      flex-wrap: wrap;
+    }
+    .flow-box {
+      padding: 0.45em 0.9em;
+      border: 2px solid var(--muted);
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.8em;
+      color: var(--muted);
+    }
+    .flow-box.hi {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .flow-arrow {
+      font-size: 1.4em;
+      color: var(--muted);
+    }
+
+    /* ===== 罠リスト ===== */
+    .trap-list {
+      list-style: none;
+      padding: 0;
+      margin: 0.6em 0 0;
+    }
+    .trap-list li {
+      display: flex;
+      align-items: baseline;
+      gap: 0.5em;
+      padding: 0.4em 0;
+      font-size: 1em;
+      font-weight: 700;
+      border-bottom: 1px solid #222;
+    }
+    .trap-list li:last-child { border-bottom: none; }
+    .trap-list .num {
+      font-size: 1.3em;
+      font-weight: 900;
+      color: var(--danger);
+      min-width: 1.5em;
+    }
+    .trap-list .sub {
+      font-size: 0.7em;
+      color: var(--muted);
+      font-weight: 400;
+      margin-left: 0.3em;
+    }
+
+    /* ===== 対策リスト ===== */
+    .action-list {
+      list-style: none;
+      padding: 0;
+      margin: 0.6em 0 0;
+    }
+    .action-list li {
+      display: flex;
+      align-items: center;
+      gap: 0.5em;
+      padding: 0.45em 0;
+      font-size: 1em;
+      font-weight: 700;
+      border-bottom: 1px solid #222;
+    }
+    .action-list li:last-child { border-bottom: none; }
+    .action-list .num {
+      font-size: 1.3em;
+      font-weight: 900;
+      color: var(--safe);
+      min-width: 1.5em;
+    }
+    .action-list .badge {
+      margin-left: auto;
+      font-size: 0.6em;
+      font-weight: 900;
+      padding: 0.2em 0.75em;
+      border-radius: 4px;
+      background: var(--safe);
+      color: #0D0D0D;
+      white-space: nowrap;
+    }
+
+    /* ===== 3カラム（効果スライド） ===== */
+    .cols-3 {
+      display: flex;
+      gap: 32px;
+      margin-top: 0.8em;
+    }
+    .col {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 0.8em;
+      background: var(--surface);
+      border-radius: 12px;
+    }
+    .col .val {
+      font-size: 2em;
+      font-weight: 900;
+      margin-bottom: 0.2em;
+    }
+    .col .desc {
+      font-size: 0.62em;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    /* ===== コードブロック ===== */
+    .reveal pre {
+      width: 100%;
+      margin: 0.6em 0 0;
+      border-radius: 10px;
+      background: #111;
+      border: 1px solid #2a2a2a;
+      box-shadow: none;
+    }
+    .reveal pre code {
+      font-family: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+      font-size: 0.52em;
+      line-height: 1.55;
+      padding: 1.2em 1.4em;
+      max-height: 380px;
+    }
+
+    /* ===== タイトルスライド専用 ===== */
+    .slide-title .eyebrow {
+      font-size: 0.62em;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      margin-bottom: 0.9em;
+    }
+    .slide-title h1 {
+      font-size: 1.75em;
+      font-weight: 900;
+      line-height: 1.3;
+      border-left: 6px solid var(--accent);
+      padding-left: 0.55em;
+      margin: 0 0 0.5em;
+    }
+    .slide-title .subtitle {
+      font-size: 0.72em;
+      color: var(--muted);
+      padding-left: calc(0.55em + 6px);
+    }
+    .slide-title .meta {
+      margin-top: 2.5em;
+      font-size: 0.6em;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+<div class="reveal">
+<div class="slides">
+
+<!-- ==============================
+     01: タイトルスライド
+     使い方: eyebrow=サブテキスト, h1=メインタイトル(accent でキーワード強調)
+============================== -->
+<section class="slide-title">
+  <div class="top-bar"></div>
+  <div class="eyebrow">ああああ &mdash; あああ</div>
+  <h1>
+    ああああああああああ<br>
+    あああ<span class="accent">"ああああ"</span>ああああ
+  </h1>
+  <p class="subtitle">いいいいいいいいいいいいいいいいいい</p>
+  <div class="meta">ああああ</div>
+</section>
+
+<!-- ==============================
+     02: インパクト文（冒頭フック）
+     使い方: muted で前振り → large + mega でドーン
+============================== -->
+<section>
+  <p class="t-base muted" style="margin-bottom:0.8em;">
+    いいいいいいいいいいいいいいいいいい——
+  </p>
+  <p class="t-large" style="margin-bottom:0.1em;">ああああ、ただの</p>
+  <p class="t-mega accent">ああああ</p>
+  <p class="t-xlarge" style="margin-top:0.05em;">いいいいいいい。</p>
+  <p class="t-small" style="margin-top:1.2em;">
+    うううう——<span style="color:var(--fg);">ううううううううう<strong>"うううう"</strong>うううう。</span>
+  </p>
+</section>
+
+<!-- ==============================
+     03: フロー図スライド
+     使い方: flow-box + flow-arrow で左→右の流れを表現
+============================== -->
+<section>
+  <div class="section-label">Part 0 &mdash; あああああああ</div>
+  <p class="t-large" style="margin-bottom:0.1em;">あああは</p>
+  <p class="t-xlarge"><span class="accent">"ああああ"</span> だけ</p>
+  <div class="flow">
+    <div class="flow-box">ああああ</div>
+    <div class="flow-arrow">＋</div>
+    <div class="flow-box hi">いいいい</div>
+    <div class="flow-arrow">=</div>
+    <div class="flow-box hi">"うううう" できる</div>
+  </div>
+  <p class="t-small" style="margin-top:1em;">
+    ええええ / おおおお / かかかかかか → ここここここここここここここ
+  </p>
+</section>
+
+<!-- ==============================
+     04: 超インパクト（キーワード1語）
+     使い方: 1語だけ画面を占有。前田スタイルの核心。
+============================== -->
+<section class="center-all">
+  <div class="section-label" style="text-align:center;">Part 1 &mdash; あああああああ</div>
+  <p class="t-small" style="text-align:center; margin-bottom:0.4em;">いいいいいいいいい</p>
+  <p class="t-mega" style="font-size:7em; text-align:center; letter-spacing:-0.03em;">ああああ</p>
+  <p class="t-xlarge accent" style="text-align:center;">いいいいいい</p>
+</section>
+
+<!-- ==============================
+     05: 取り消し線（"えっ"スライド）
+     使い方: strike で誤解を打ち消し → accent で正解を提示
+============================== -->
+<section>
+  <div class="section-label">Part 1 &mdash; あああああああ（その２）</div>
+  <p class="t-large" style="margin-bottom:0.2em;">あああああ は</p>
+  <p class="t-xlarge strike" style="margin-bottom:0.25em;">"いいいい" している</p>
+  <p class="t-xlarge">
+    <span class="accent">"ううううう"</span> と言うだけ
+  </p>
+  <p class="t-small" style="margin-top:1em;">
+    えええええええええええええええ。ああははあははははははは。
+  </p>
+</section>
+
+<!-- ==============================
+     06: 数字インパクト + コード
+     使い方: 数字を huge accent で大きく → コードブロックで補足
+============================== -->
+<section>
+  <div class="section-label">Part 2 &mdash; ああああああああ</div>
+  <p class="t-large" style="display:inline;">いいいいいいいいい &nbsp;</p>
+  <span class="t-huge accent">99</span>
+  <span class="t-large"> ああああ</span>
+  <pre><code class="python"># ああああああああああああ
+def aaaaa(bbbbb, limit=20):      # うううううううううう
+    return ccccc.query("SELECT * FROM ddddd WHERE eee LIKE ? LIMIT ?",
+                       [f"%{bbbbb}%", limit])
+
+messages = [{"role": "user", "content": "ああああああああ"}]
+
+while True:                       # いいいいいいいいいいいい
+    res = fffff(model="ggggg", tools=tools, messages=messages)
+    if res.stop_reason == "end_turn":
+        print(res.content[0].text); break
+    for block in res.content:
+        if block.type == "tool_use":
+            result = aaaaa(**block.input)
+            messages.append({"role": "user", "content": str(result)})
+</code></pre>
+</section>
+
+<!-- ==============================
+     07: 気づき（ハイライトボックス）
+     使い方: large + xlarge で問い → highlight-box で答えを強調
+============================== -->
+<section>
+  <div class="section-label">Part 3 &mdash; ああああ → いいいいいい</div>
+  <p class="t-large"  style="margin-bottom:0.15em;">ああああが</p>
+  <p class="t-xlarge"><span class="accent">いいいいいいいい</span> なら</p>
+  <div class="highlight-box">
+    うううううも、ええええええも<br>
+    <strong>おおおおおおおおお</strong> のでは？
+  </div>
+  <p class="t-small" style="margin-top:1em;">
+    ただし — かかかかかかかかかかかかかかかか
+  </p>
+</section>
+
+<!-- ==============================
+     08: リスト（罠・問題点）
+     使い方: trap-list で最大3項目。num は danger 色。
+============================== -->
+<section>
+  <div class="section-label">Part 3 &mdash; 3つのああああ</div>
+  <p class="t-large" style="margin-bottom:0.3em;">いいいいいいいいいと</p>
+  <ul class="trap-list">
+    <li>
+      <span class="num">1</span>
+      ああああああああ
+      <span class="sub">— いいいいいいいいいいいい</span>
+    </li>
+    <li>
+      <span class="num">2</span>
+      うううううううううう
+      <span class="sub">— ええええええええええ</span>
+    </li>
+    <li>
+      <span class="num">3</span>
+      おおおおおおおおお
+      <span class="sub">— かかかかかかかかかかか</span>
+    </li>
+  </ul>
+</section>
+
+<!-- ==============================
+     09: キーフレーズ（中央・大）
+     使い方: center-all + mega でLTの核心1文を見せる
+============================== -->
+<section class="center-all">
+  <div class="section-label" style="text-align:center;">Part 4 &mdash; ああああ = いいいい</div>
+  <p class="t-base muted" style="text-align:center; margin-bottom:0.3em;">あああああああああは</p>
+  <p class="t-mega" style="font-size:4.5em; text-align:center;">
+    <span class="accent">"いいいいいい"</span> だけ
+  </p>
+  <p class="t-small" style="text-align:center; margin-top:0.6em;">
+    うううう・えええ・おおおお → かかかかかかかかかか
+  </p>
+</section>
+
+<!-- ==============================
+     10: リスト（対策・解決策）
+     使い方: action-list でbadge付き。num は safe 色。
+============================== -->
+<section>
+  <div class="section-label">Part 4 &mdash; 3つのああああああ</div>
+  <ul class="action-list">
+    <li>
+      <span class="num">1</span>
+      いいいいいいいいいいいいいい
+      <span class="badge">ああああ</span>
+    </li>
+    <li>
+      <span class="num">2</span>
+      うううううううううううううう
+      <span class="badge">いいいい</span>
+    </li>
+    <li>
+      <span class="num">3</span>
+      ええええええええええええええ
+      <span class="badge">うううう</span>
+    </li>
+  </ul>
+</section>
+
+<!-- ==============================
+     11: 3カラム（効果・まとめ）
+     使い方: cols-3 で3つの成果を並べる。色で意味を分ける。
+============================== -->
+<section>
+  <div class="section-label">Part 5 &mdash; ああああああ</div>
+  <p class="t-large" style="margin-bottom:0.2em;">いいいいいいいいで</p>
+  <div class="cols-3">
+    <div class="col">
+      <div class="val safe">ああああ</div>
+      <div class="desc">いいいいいいい</div>
+    </div>
+    <div class="col">
+      <div class="val accent">うううう</div>
+      <div class="desc">ええええええ</div>
+    </div>
+    <div class="col">
+      <div class="val blue">おおおお</div>
+      <div class="desc">かかかかかか</div>
+    </div>
+  </div>
+  <div class="highlight-box">
+    ああああ と いいいい が <span class="accent">うううううううう</span> できる
+    <span class="t-small" style="display:block; margin-top:0.3em;">
+      えええええええ = おおおおおお。かかかかかか = ききききき。
+    </span>
+  </div>
+</section>
+
+<!-- ==============================
+     12: エンディング（オチ・締め）
+     使い方: top-bar + center-all + xlarge でビシッと締める
+============================== -->
+<section class="center-all">
+  <div class="top-bar"></div>
+  <p class="t-base muted" style="text-align:center; margin-bottom:0.4em;">ああああああより——</p>
+  <p class="t-xlarge" style="font-size:3.2em; text-align:center; line-height:1.25;">
+    いいいいを <span class="accent">ううううう</span><br>のがああああの価値
+  </p>
+  <p class="t-small" style="text-align:center; margin-top:1.2em;">
+    えええええええええええええええええええええええ。
+  </p>
+</section>
+
+</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reveal.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/plugin/highlight/highlight.js"></script>
+<script>
+  Reveal.initialize({
+    hash: true,
+    transition: 'fade',
+    transitionSpeed: 'fast',
+    progress: false,
+    controls: false,
+    center: false,
+    width: 1280,
+    height: 720,
+    margin: 0,
+    minScale: 0.2,
+    maxScale: 2.0,
+    plugins: [RevealHighlight],
+    highlight: {
+      highlightOnLoad: true,
+    },
+  });
+</script>
+</body>
+</html>

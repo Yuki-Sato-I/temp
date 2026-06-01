@@ -1,0 +1,6 @@
+[tools]
+python = "3.12"
+
+[env]
+# .venv を有効化（mise が自動で作成・activate する）
+_.python.venv = { path = ".venv", create = true }
